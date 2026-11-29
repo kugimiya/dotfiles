@@ -2,6 +2,32 @@
   "$schema": "https://opencode.ai/config.json",
   "plugins": ["./plugins/strip-browser.ts"],
   "default_agent": "coder",
+  // Inkling 2 Mini on NikaPC (Strata 0.2.23 HIP rdna2, GSQ-RCO IQ3_S, DFlash2, turbo, KV fp8, 64k)
+  "model": "nikapc/inkling-2-mini",
+  "providers": {
+    "nikapc": {
+      "name": "NikaPC",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://192.168.1.241:8080/v1",
+        "apiKey": "sk-local",
+      },
+      "models": {
+        "inkling-2-mini": {
+          "name": "Inkling 2 Mini (GSQ IQ3_S)",
+          "modelID": "inkling-2-mini-gsq-rco-iq3_s",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+          },
+          "limit": {
+            "context": 65536,
+          },
+        },
+      },
+    },
+  },
   "agents": {
     "build": { "disabled": true },
     "plan": { "disabled": true },
