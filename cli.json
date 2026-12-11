@@ -8,34 +8,43 @@
     "grouping": "auto",
     "image_preview": false,
     "verbosity": "high",
-    "permissions": "autoaccept"
+    "permissions": "autoaccept",
+    "markdown": "source"
   },
   "theme": {
-    "name": "matrix",
+    "name": "synthwave84",
     "mode": "dark"
   },
   "disabled_providers": [],
   "tabs": {
     "layout": "horizontal",
-    "indicators": "status"
+    "indicators": "numbers",
+    "scope": "cwd",
+    "mode": "on"
   },
   "diffs": {
     "view": "auto",
     "tree": true
   },
   "prompt": {
-    "paste": "full"
+    "paste": "full",
+    "image_preview": true
   },
   "attention": {
     "sound": true,
-    "notifications": true
+    "notifications": true,
+    "volume": 0.5
   },
   "debug": {
     "devtools": true,
-    "turn_tokens": "verbose"
+    "turn_tokens": "verbose",
+    "timing": false
   },
   "experimental": {
     "client-mcp": true,
     "new-designs": true
+  },
+  "scroll": {
+    "acceleration": false
   }
 }

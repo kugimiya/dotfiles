@@ -1,0 +1,27 @@
+{
+  "$schema": "https://pi.dev/schemas/models.schema.json",
+  "providers": {
+    "strata-NikaPC": {
+      "baseUrl": "http://192.168.1.241:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "sk-local",
+      "models": [
+        {
+          "id": "qwen4-35b-a3b-balanced",
+          "name": "Qwen4 35B A3B Balanced",
+          "contextWindow": 140000,
+          "maxTokens": 135000,
+          "input": ["text"],
+          "reasoning": true,
+          "cost": {
+            "input": 0.06,
+            "output": 0.4,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "imageOutput": 0.4
+          }
+        }
+      ]
+    }
+  }
+}
