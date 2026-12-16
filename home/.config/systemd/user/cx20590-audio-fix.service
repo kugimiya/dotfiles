@@ -1,0 +1,12 @@
+[Unit]
+Description=Fix CX20590 speaker routing after PipeWire starts
+After=pipewire.service wireplumber.service
+PartOf=pipewire.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/fix-cx20590-audio.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=default.target

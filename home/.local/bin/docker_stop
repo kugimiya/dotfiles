@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# Stop all running Docker containers.
+set -euo pipefail
+
+ids=$(docker ps -q)
+
+if [[ -z "$ids" ]]; then
+  echo "No running containers."
+  exit 0
+fi
+
+echo "==> Stopping running containers:"
+docker ps --format '  {{.Names}} ({{.ID}})'
+echo
+
+docker stop $ids
+
+echo "==> Done."

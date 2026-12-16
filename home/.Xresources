@@ -1,0 +1,30 @@
+! Iosevka Term for xterm / uxterm
+XTerm.vt100.faceName: Iosevka Term
+XTerm.vt100.faceSize: 11
+XTerm.vt100.font: xft:Iosevka Term:style=Regular:size=11:antialias=true:hinting=true
+
+UXTerm.vt100.faceName: Iosevka Term
+UXTerm.vt100.faceSize: 11
+UXTerm.vt100.font: xft:Iosevka Term:style=Regular:size=11:antialias=true:hinting=true
+
+! UTF-8 + safe paste (strip C0 controls, treat mouse selection as CLIPBOARD)
+XTerm*locale: true
+XTerm*utf8: 1
+XTerm*allowBracketedPaste: true
+XTerm*allowPasteControls: false
+XTerm*selectToClipboard: true
+XTerm.vt100.translations: #override \n\
+    Ctrl Shift <Key>C: copy-selection(CLIPBOARD) \n\
+    Ctrl Shift <Key>V: insert-selection(CLIPBOARD) \n\
+    Shift <Key>Insert: insert-selection(CLIPBOARD)
+
+UXTerm*locale: true
+UXTerm*utf8: 1
+UXTerm*allowBracketedPaste: true
+UXTerm*allowPasteControls: false
+UXTerm*selectToClipboard: true
+UXTerm.vt100.translations: #override \n\
+    Ctrl Shift <Key>C: copy-selection(CLIPBOARD) \n\
+    Ctrl Shift <Key>V: insert-selection(CLIPBOARD) \n\
+    Shift <Key>Insert: insert-selection(CLIPBOARD)
+

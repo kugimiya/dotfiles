@@ -1,0 +1,11 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+dir="$HOME/Скриншоты"
+mkdir -p "$dir"
+
+file="$dir/$(date +%Y-%m-%d_%H-%M-%S).png"
+
+maim -s "$file"
+xclip -selection clipboard -t image/png "$file"

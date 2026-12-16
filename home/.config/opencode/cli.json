@@ -1,0 +1,50 @@
+{
+  "$schema": "https://opencode.ai/v2/cli.json",
+  "animations": true,
+  "session": {
+    "sidebar": "auto",
+    "scrollbar": true,
+    "thinking": "show",
+    "grouping": "auto",
+    "image_preview": false,
+    "verbosity": "high",
+    "permissions": "autoaccept",
+    "markdown": "source"
+  },
+  "theme": {
+    "name": "synthwave84",
+    "mode": "dark"
+  },
+  "disabled_providers": [],
+  "tabs": {
+    "layout": "horizontal",
+    "indicators": "numbers",
+    "scope": "cwd",
+    "mode": "on"
+  },
+  "diffs": {
+    "view": "auto",
+    "tree": true
+  },
+  "prompt": {
+    "paste": "full",
+    "image_preview": true
+  },
+  "attention": {
+    "sound": true,
+    "notifications": true,
+    "volume": 0.5
+  },
+  "debug": {
+    "devtools": true,
+    "turn_tokens": "verbose",
+    "timing": false
+  },
+  "experimental": {
+    "client-mcp": true,
+    "new-designs": true
+  },
+  "scroll": {
+    "acceleration": false
+  }
+}

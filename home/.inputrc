@@ -1,0 +1,13 @@
+$include /etc/inputrc
+
+# UTF-8 paste: do not strip the 8th bit (that turns bytes like 0x8D/0x83 into ^M/^C).
+set convert-meta off
+set input-meta on
+set output-meta on
+set enable-bracketed-paste on
+
+# Debian maps Insert to quoted-insert, so a missed Shift+Insert
+# literalizes the next control character as ^C / ^M.
+$if mode=emacs
+"\e[2~": overwrite-mode
+$endif

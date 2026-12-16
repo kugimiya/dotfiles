@@ -1,0 +1,179 @@
+#!/usr/bin/env python3
+"""Live Strata metrics monitor (LAN /metrics). Ctrl+C to stop."""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+import time
+import urllib.error
+import urllib.request
+from datetime import datetime
+
+
+def fetch(url: str, timeout: float = 2.0) -> dict | None:
+    try:
+        with urllib.request.urlopen(url, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8"))
+    except Exception as e:  # noqa: BLE001
+        return {"_error": str(e)}
+
+
+def n(v, digits=1, default="—"):
+    if v is None:
+        return default
+    try:
+        if isinstance(v, float):
+            return f"{v:.{digits}f}"
+        return str(v)
+    except Exception:
+        return default
+
+
+def gib(n_bytes) -> str:
+    if n_bytes is None:
+        return "—"
+    return f"{n_bytes / (1024**3):.2f}"
+
+
+def pct(used, total) -> str:
+    if not used or not total:
+        return "—"
+    return f"{100.0 * used / total:.0f}%"
+
+
+def bar(used, total, width=20) -> str:
+    if not used or not total or total <= 0:
+        return "░" * width
+    f = max(0.0, min(1.0, used / total))
+    filled = int(round(f * width))
+    return "█" * filled + "░" * (width - filled)
+
+
+def render(m: dict, base: str) -> str:
+    if "_error" in m:
+        return f"[{datetime.now():%H:%M:%S}] offline/error: {m['_error']}\n  url: {base}/metrics\n"
+
+    eng = m.get("engine") or {}
+    live = m.get("live") or {}
+    hw = m.get("hardware") or {}
+    totals = m.get("totals") or {}
+    reqs = m.get("requests") or []
+
+    state = live.get("state") or "unknown"
+    phase = live.get("phase")
+    tok_s = live.get("tok_s")
+    tok_s_mean = live.get("tok_s_mean")
+    prefill = live.get("prefill_tok_s_mean")
+    generated = live.get("generated")
+    max_tokens = live.get("max_tokens")
+    prompt_tokens = live.get("prompt_tokens")
+    reused = live.get("reused")
+    elapsed = live.get("elapsed_s")
+    running = live.get("running")
+    queued = live.get("queued")
+    waiting = live.get("waiting")
+
+    gpu_u = hw.get("gpu_util")
+    gpu_t = hw.get("gpu_temp")
+    gpu_p = hw.get("gpu_power")
+    vram_u = hw.get("gpu_mem_used")
+    vram_t = hw.get("gpu_mem_total")
+    ram_u = hw.get("ram_used")
+    ram_t = hw.get("ram_total")
+    cpu = hw.get("cpu")
+    disk_r = hw.get("disk_read_mb")
+
+    lines = []
+    lines.append(f"┌─ Strata live  {datetime.now():%Y-%m-%d %H:%M:%S} ─┐")
+    lines.append(f"│ {base}")
+    lines.append(
+        f"│ model: {eng.get('model', '?')}  kv={eng.get('kv_dtype')}  draft={eng.get('drafter')}  ctx={eng.get('max_context')}"
+    )
+    lines.append(f"│ engine: {eng.get('version')}  backend={eng.get('backend')}")
+    lines.append("├─ activity " + "─" * 40)
+    activity = f"{state}" + (f" / {phase}" if phase else "")
+    lines.append(f"│ state: {activity}   running={n(running,0)} queued={n(queued,0)} waiting={n(waiting,0)}")
+    if state in ("generating", "prompting", "busy") or phase:
+        lines.append(
+            f"│ speed: {n(tok_s)} tok/s now   mean={n(tok_s_mean)}   prefill_mean={n(prefill)}"
+        )
+        lines.append(
+            f"│ tokens: gen {n(generated,0)}/{n(max_tokens,0)}   prompt={n(prompt_tokens,0)}   reused={n(reused,0)}   t={n(elapsed)}s"
+        )
+    else:
+        lines.append(f"│ speed: idle (last mean decode from totals below)")
+    lines.append("├─ hardware " + "─" * 40)
+    lines.append(
+        f"│ GPU  util={n(gpu_u,0)}%  temp={n(gpu_t,0)}°C  power={n(gpu_p,0)}W"
+    )
+    lines.append(
+        f"│ VRAM {bar(vram_u, vram_t)} {gib(vram_u)}/{gib(vram_t)} GiB ({pct(vram_u, vram_t)})"
+    )
+    lines.append(
+        f"│ RAM  {bar(ram_u, ram_t)} {gib(ram_u)}/{gib(ram_t)} GiB ({pct(ram_u, ram_t)})"
+    )
+    lines.append(f"│ CPU {n(cpu,1)}%   disk_read {n(disk_r,2)} MB/s")
+    lines.append("├─ session totals " + "─" * 34)
+    lines.append(
+        f"│ reqs={n(totals.get('requests'),0)}  prompt_tok={n(totals.get('prompt_tokens'),0)}  out_tok={n(totals.get('output_tokens'),0)}"
+    )
+    d_off = totals.get("drafts_offered")
+    d_acc = totals.get("drafts_accepted")
+    if d_off:
+        rate = (100.0 * d_acc / d_off) if d_off else 0
+        lines.append(f"│ dspark: offered={d_off} accepted={d_acc} ({rate:.0f}%)")
+    lines.append("├─ recent requests " + "─" * 33)
+    if not reqs:
+        lines.append("│ (none yet)")
+    else:
+        for r in reqs[:5]:
+            rid = (r.get("id") or "?")[:8]
+            fin = r.get("finish") or "?"
+            pt = r.get("prompt_tokens")
+            ot = r.get("output_tokens")
+            dts = r.get("decode_tok_s")
+            dur = r.get("duration_s")
+            lines.append(
+                f"│ {rid}  {fin:7}  in={n(pt,0):>5} out={n(ot,0):>5}  {n(dts)} tok/s  {n(dur)}s"
+            )
+    lines.append("└" + "─" * 52)
+    lines.append("Ctrl+C to stop")
+    return "\n".join(lines) + "\n"
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser(description="Live Strata /metrics monitor")
+    ap.add_argument(
+        "--url",
+        default="http://192.168.1.241:8080",
+        help="Strata base URL (default: http://192.168.1.241:8080)",
+    )
+    ap.add_argument("--interval", type=float, default=0.5, help="Refresh seconds")
+    args = ap.parse_args()
+    base = args.url.rstrip("/")
+    metrics_url = f"{base}/metrics"
+
+    # hide cursor
+    sys.stdout.write("\033[?25l")
+    sys.stdout.flush()
+    try:
+        while True:
+            data = fetch(metrics_url)
+            frame = render(data if data is not None else {"_error": "empty"}, base)
+            # clear screen + home
+            sys.stdout.write("\033[2J\033[H")
+            sys.stdout.write(frame)
+            sys.stdout.flush()
+            time.sleep(max(0.2, args.interval))
+    except KeyboardInterrupt:
+        sys.stdout.write("\nstopped\n")
+        return 0
+    finally:
+        sys.stdout.write("\033[?25h")
+        sys.stdout.flush()
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

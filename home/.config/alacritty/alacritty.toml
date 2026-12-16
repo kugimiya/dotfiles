@@ -1,0 +1,49 @@
+# Alacritty — дефолтный терминал (Super+Enter в i3).
+# Внешность перенесена из uxterm: шрифт Iosevka Term 11 (было в .Xresources),
+# цвета и курсор — из живого xrdb (кастомная тёмная палитра color0..15).
+
+[font]
+size = 11.0
+
+[font.normal]
+family = "Iosevka Term"
+
+[font.bold]
+family = "Iosevka Term"
+
+[font.italic]
+family = "Iosevka Term"
+
+[font.bold_italic]
+family = "Iosevka Term"
+
+[window]
+padding = { x = 2, y = 2 }
+
+[colors.primary]
+background = "#12190a"
+foreground = "#c3c5c1"
+
+[colors.cursor]
+cursor = "#c3c5c1"
+text = "#12190a"
+
+[colors.normal]
+black = "#12190a"
+red = "#8c7590"
+green = "#d3768a"
+yellow = "#ab94ad"
+blue = "#c5a6bc"
+magenta = "#b9aac9"
+cyan = "#cbb5cf"
+white = "#c3c5c1"
+
+[colors.bright]
+black = "#646e59"
+red = "#8c7590"
+green = "#d3768a"
+yellow = "#ab94ad"
+blue = "#c5a6bc"
+magenta = "#b9aac9"
+cyan = "#cbb5cf"
+white = "#c3c5c1"

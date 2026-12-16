@@ -1,0 +1,13 @@
+# Зависимости
+node_modules/
+
+# Секреты и рантайм-состояние
+home/.config/opencode/service.json
+home/.config/opencode/pi/
+home/.pi/agent/auth.json
+home/.pi/agent/models-store.json
+home/.pi/agent/sessions/
+home/.pi/agent/install/
+
+# Бинарные обои (слишком тяжёлые для репо)
+home/.config/wal/wallpapers/

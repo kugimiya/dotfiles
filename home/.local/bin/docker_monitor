@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+out=$(
+  printf '%-52s %-8s %-12s %s\n' 'NAME' 'CPU' 'MEM' 'PORTS'
+  docker stats --no-stream --format '{{.Name}}\t{{.CPUPerc}}\t{{.MemUsage}}' \
+  | while IFS=$'\t' read -r name cpu mem; do
+    mem="${mem%% /*}"
+    ports=$(docker ps --filter "name=^/${name}$" --format '{{.Ports}}' \
+      | grep -oE '[0-9]+->' \
+      | sed 's/->//' \
+      | sort -un \
+      | paste -sd, -)
+    printf '%-52s %-8s %-12s %s\n' "$name" "$cpu" "$mem" "${ports:--}"
+  done
+)
+printf '%s\n' "$out"
+

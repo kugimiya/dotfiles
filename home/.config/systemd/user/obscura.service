@@ -1,0 +1,20 @@
+[Unit]
+Description=Obscura headless browser CDP daemon (for pi web_fetch/web_search)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=-%h/.config/obscura/obscura.env
+# Seed storage-dir/cookies.json from Firefox before start. The '-' prefix
+# keeps a cookie-sync failure from blocking the daemon ('if possible').
+ExecStartPre=-/usr/bin/python3 %h/.local/share/obscura/sync-firefox-cookies.py
+ExecStart=%h/.local/share/obscura/start-obscura.sh
+Restart=on-failure
+RestartSec=5
+TimeoutStartSec=90
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

@@ -1,0 +1,120 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  "plugins": ["./plugins/strip-browser.ts"],
+  "default_agent": "coder",
+  // Inkling 2 Mini on NikaPC (GSQ-RCO IQ3_S weights; API id from Control 0.1.69 is sq-10)
+  // Actual file: Inkling-2-Mini-GSQ-RCO-IQ3_S.gguf · kv fp16 · experts 8.0/4.7 · ctx 64k
+  "model": "nikapc/inkling-2-mini",
+  "providers": {
+    "nikapc": {
+      "name": "NikaPC",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://192.168.1.241:8080/v1",
+        "apiKey": "sk-local",
+      },
+      "models": {
+        "inkling-2-mini": {
+          "name": "Inkling 2 Mini (GSQ IQ3_S)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+          },
+          "limit": {
+            "context": 65536,
+          },
+        },
+        "qwen4-35b-a3b-balanced": {
+          "name": "Qwen4 35B A3B Balanced",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+          },
+          "limit": {
+            "context": 135000,
+          },
+        }
+
+      },
+    },
+    "mypc": {
+      "name": "MyPC",
+      "package": "@opencode/ai/providers/openai-compatible",
+      "settings": {
+        "baseURL": "http://192.168.1.101:8081/v1",
+        "apiKey": "sk-local",
+      },
+      "models": {
+        "inkling-2-mini-custom-gsq-rco-q2-k-xl": {
+          "name": "Inkling 2 Mini MyPc (GSQ IQ3_S)",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+          },
+          "limit": {
+            "context": 64000,
+          },
+        },
+        "qwen4-35b-a3b-balanced": {
+          "name": "Qwen4 35B A3B Balanced",
+          "capabilities": {
+            "tools": true,
+            "input": ["text"],
+            "output": ["text"],
+          },
+          "limit": {
+            "context": 64000,
+          },
+        }
+      },
+    }
+  },
+  "agents": {
+    "build": { "disabled": true },
+    "plan": { "disabled": true },
+    "general": { "disabled": true },
+    "explore": { "disabled": true },
+
+    "coder": {
+      "description": "General coding and research agent",
+      "mode": "all",
+      "temperature": 0.5,
+      "system": "{file:./prompts/coder.md}",
+      "permissions": [
+        { "action": "*", "resource": "*", "effect": "deny" },
+
+        { "action": "read", "resource": "*", "effect": "allow" },
+        { "action": "glob", "resource": "*", "effect": "allow" },
+        { "action": "grep", "resource": "*", "effect": "allow" },
+        { "action": "edit", "resource": "*", "effect": "allow" },
+        { "action": "shell", "resource": "*", "effect": "allow" },
+        { "action": "subagent", "resource": "*", "effect": "allow" },
+        { "action": "webfetch", "resource": "*", "effect": "allow" },
+        { "action": "websearch", "resource": "*", "effect": "allow" },
+        { "action": "skill", "resource": "*", "effect": "allow" },
+        { "action": "question", "resource": "*", "effect": "allow" },
+        { "action": "execute", "resource": "*", "effect": "allow" },
+      ]
+    }
+  }
+//,
+//  "mcp": {
+//    "servers": {
+//      "obscura": {
+//        "type": "local",
+//        "command": ["node", "--import", "tsx", "src/index.ts"],
+//        "cwd": "/home/kugichka/obscura-mcp",
+//        "environment": {
+//          "OBSCURA_CDP_WS": "ws://192.168.1.218:9222/devtools/browser",
+//          "OBSCURA_CDP_TOKEN": "{env:OBSCURA_CDP_TOKEN}",
+//          "OBSCURA_SEARCH_WAIT_MS": "9000"
+//        },
+//        "codemode": false
+//      }
+//    }
+//  }
+}
+

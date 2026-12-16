@@ -1,0 +1,15 @@
+{
+  "lastChangelogVersion": "1.10.0",
+  "radiusIntroShown": true,
+  "defaultThinkingLevel": "high",
+  "httpIdleTimeoutMs": 300000,
+  "cacheWarming": "idle",
+  "compaction": {
+    "enabled": true
+  },
+  "terminal": {
+    "showImages": true,
+    "imageWidthCells": 60
+  },
+  "enableSkillCommands": true
+}

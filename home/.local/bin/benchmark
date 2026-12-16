@@ -1,0 +1,161 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+TIME=30
+THREADS="$(nproc 2>/dev/null || echo 1)"
+QUICK=0
+
+usage() {
+	cat <<'EOF'
+Usage: benchmark [options]
+
+Full system benchmark:
+  - CPU, RAM     via sysbench
+  - GPU          via glmark2 or vkmark (sysbench has no GPU tests)
+  - SSE/AVX      via stress-ng (sysbench has no SIMD-specific tests)
+
+Options:
+  -q, --quick       use 10s per test instead of 30s
+  -t, --time SEC    test duration in seconds (default: 30)
+  -h, --help        show this help
+
+Optional packages:
+  sudo apt install stress-ng glmark2-x11
+EOF
+}
+
+while [[ $# -gt 0 ]]; do
+	case "$1" in
+	-q | --quick)
+		QUICK=1
+		shift
+		;;
+	-t | --time)
+		TIME="${2:-}"
+		shift 2
+		;;
+	-h | --help)
+		usage
+		exit 0
+		;;
+	*)
+		echo "benchmark: unknown option: $1" >&2
+		usage >&2
+		exit 1
+		;;
+	esac
+done
+
+if (( QUICK )); then
+	TIME=10
+fi
+
+if ! [[ "$TIME" =~ ^[0-9]+$ ]] || (( TIME < 1 )); then
+	echo "benchmark: invalid time: $TIME" >&2
+	exit 1
+fi
+
+require_cmd() {
+	if ! command -v "$1" >/dev/null 2>&1; then
+		echo "benchmark: required command not found: $1" >&2
+		exit 1
+	fi
+}
+
+have_cmd() {
+	command -v "$1" >/dev/null 2>&1
+}
+
+section() {
+	printf '\n%s\n' "======================================================================"
+	printf '  %s\n' "$1"
+	printf '%s\n\n' "======================================================================"
+}
+
+run_sysbench() {
+	local testname="$1"
+	shift
+	sysbench "$testname" "$@" run
+}
+
+require_cmd sysbench
+require_cmd lscpu
+
+HOSTNAME="$(hostname)"
+KERNEL="$(uname -r)"
+CPU_MODEL="$(lscpu 2>/dev/null | awk -F: '/Model name/ {sub(/^ +/, "", $2); print $2; exit}')"
+STARTED_AT="$(date '+%Y-%m-%d %H:%M:%S')"
+
+section "System"
+printf 'Host:     %s\n' "$HOSTNAME"
+printf 'Kernel:   %s\n' "$KERNEL"
+printf 'CPU:      %s\n' "$CPU_MODEL"
+printf 'Threads:  %s\n' "$THREADS"
+printf 'Duration: %ss per test\n' "$TIME"
+printf 'Started:  %s\n' "$STARTED_AT"
+
+section "CPU (sysbench)"
+run_sysbench cpu \
+	--threads="$THREADS" \
+	--time="$TIME" \
+	--cpu-max-prime=20000
+
+section "RAM / memory (sysbench)"
+for oper in write read; do
+	printf -- '--- memory: oper=%s, access=seq ---\n\n' "$oper"
+	run_sysbench memory \
+		--threads="$THREADS" \
+		--time="$TIME" \
+		--memory-oper="$oper" \
+		--memory-access-mode=seq \
+		--memory-block-size=1M \
+		--memory-total-size=8G
+done
+
+for oper in write read; do
+	printf -- '--- memory: oper=%s, access=rnd ---\n\n' "$oper"
+	run_sysbench memory \
+		--threads="$THREADS" \
+		--time="$TIME" \
+		--memory-oper="$oper" \
+		--memory-access-mode=rnd \
+		--memory-block-size=1M \
+		--memory-total-size=8G
+done
+
+section "GPU (glmark2 / vkmark)"
+if have_cmd glmark2; then
+	glmark2 --off-screen
+elif have_cmd vkmark; then
+	vkmark
+else
+	cat >&2 <<'EOF'
+GPU benchmark skipped: sysbench does not support GPU tests.
+
+Install one of:
+  sudo apt install glmark2-x11
+  sudo apt install vkmark
+EOF
+fi
+
+section "SSE / AVX (stress-ng)"
+if have_cmd stress-ng; then
+	printf 'CPU SIMD flags:\n'
+	lscpu 2>/dev/null | awk -F: '/Flags/ {print $2}' | tr ' ' '\n' \
+		| grep -E '^(sse|sse2|sse3|ssse3|sse4_|avx|avx2|avx512)' | sort -u | sed 's/^/  /'
+	printf '\n'
+
+	printf 'Running vector/SIMD stressors (SSE/AVX)...\n\n'
+	stress-ng --seq 0 --class vector --timeout "${TIME}s" --metrics-brief
+else
+	cat >&2 <<'EOF'
+SSE/AVX benchmark skipped: sysbench has no SIMD-specific tests.
+
+Install:
+  sudo apt install stress-ng
+EOF
+fi
+
+section "Done"
+printf 'Finished at %s\n' "$(date '+%Y-%m-%d %H:%M:%S')"
