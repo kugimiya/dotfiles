@@ -37,8 +37,11 @@ obscura serve (headless browser daemon, Rust)
 - **`obscura.service`** — systemd user-юнит (лежит в dotfiles:
   `home/.config/systemd/user/obscura.service`), запускает
   `obscura serve --stealth` на `127.0.0.1:9222`
-- **`~/.local/share/obscura/sync-firefox-cookies.py`** — синхронизирует куки
-  из профиля Firefox ESR (`~/.mozilla/firefox/izbmdok1.default-esr`)
+- **`~/.local/share/obscura/`** (тоже в dotfiles:
+  `home/.local/share/obscura/`):
+  - `start-obscura.sh` — обёртка запуска демона (читает `obscura.env`)
+  - `sync-firefox-cookies.py` — синхронизирует куки
+    из профиля Firefox ESR (`~/.mozilla/firefox/izbmdok1.default-esr`)
 - **`~/.config/obscura/obscura.env`** — UA Firefox, таймзона, опциональный прокси
   (читается юнитом через `EnvironmentFile`; **не коммитится**, contains UA)
 
@@ -48,10 +51,12 @@ obscura serve (headless browser daemon, Rust)
 `install.sh` отработал):
 
 1. Установить obscura в `~/.local/bin/obscura`
-2. Положить рядом вспомогательные файлы (они вне dotfiles-репо):
-   - `~/.local/share/obscura/start-obscura.sh`
-   - `~/.local/share/obscura/sync-firefox-cookies.py`
-   - `~/.config/obscura/obscura.env` (chmod 600)
+2. Клонировать dotfiles и отработать `install.sh` — скрипты
+   `start-obscura.sh` и `sync-firefox-cookies.py` окажутся на месте
+   через симлинки. Вручную осталось создать только `~/.config/obscura/obscura.env`
+   (machine-specific, вне репо): `OBSCURA_FIREFOX_UA` (генерится:
+   `sync-firefox-cookies.py --print-ua`), `OBSCURA_TIMEZONE`, опционально
+   `OBSCURA_PROXY`; chmod 600
 3. Включить сервис:
 
 ```bash

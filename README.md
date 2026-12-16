@@ -28,7 +28,11 @@ dotfiles/
 │   ├── .pi/agent/          # pi harness: settings, models, extension obscura-web
 │   │   └── extensions/obscura-web/   # web_fetch/web_search (README внутри)
 │   ├── bin/                # strata-monitor
-│   └── .local/bin/         # benchmark, docker_monitor, docker_stop, screenshot-region
+│   └── .local/
+│       ├── bin/            # benchmark, docker_monitor, docker_stop,
+│       │                   #   screenshot-region, set-display-1080p144.sh
+│       └── share/obscura/  # start-obscura.sh + sync-firefox-cookies.py
+│                           #   (зависимости obscura.service и web-тулов)
 └── .gitignore
 ```
 
