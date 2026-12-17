@@ -14,16 +14,15 @@ set $mod Mod4
 # Keyboard layouts (US/RU), switch with Caps Lock
 exec --no-startup-id setxkbmap -layout us,ru -option grp:caps_toggle,grp_led:scroll
 
-# Pywal colors + wallpaper (restores last scheme on login)
-exec --no-startup-id /home/kugichka/.config/wal/apply.sh
+# Ordered session bootstrap: displays -> topology settles -> pywal colors +
+# wallpaper. Replaces the old separate apply.sh / set-display-1080p144.sh
+# lines (the latter targeted DP-1 on a previous machine; this one's external
+# is HDMI-A-0, handled by display-policy.sh). polybar and the wallpaper
+# setter must only run once the display topology is final — see script header.
+exec --no-startup-id /home/kugichka/.local/bin/i3-session-start.sh
 
 # Never blank the screen or lock on idle (lid close handled by /etc/acpi/lid.sh)
 exec --no-startup-id xset -dpms s off s noblank
-
-# External monitor at 1920x1080@144 (custom timing via script):
-# 1440p120 exceeds the T420 DP link bandwidth (i915 rejects the mode),
-# 1080p144 fits. Measured 2026-12-14. Revert: edit/delete these lines.
-exec --no-startup-id ~/.local/bin/set-display-1080p144.sh
 
 # Window title font
 font pango:Iosevka Term 10
@@ -207,5 +206,8 @@ mode "resize" {
 
 bindsym $mod+r mode "resize"
 
-# Polybar status bar
+# Polybar status bar. Stays exec_always on purpose: i3 does NOT re-run plain
+# exec lines on restart ($mod+Shift+r), so this is what restores the bar
+# after a restart. launch.sh waits for the display phase (stamp from
+# i3-session-start.sh) and a stable topology, so it is also safe at login.
 exec_always --no-startup-id ~/.config/polybar/launch.sh

@@ -13,7 +13,7 @@ dotfiles/
 ├── home/                   # зеркало $HOME
 │   ├── .bashrc             # bash (+ source ~/.bashrc_secrets для токенов)
 │   ├── .bash_logout, .profile, .inputrc
-│   ├── .gitconfig, .tmux.conf, .Xresources, .fehbg
+│   ├── .gitconfig, .tmux.conf, .Xresources
 │   ├── .config/
 │   │   ├── i3/             # оконный менеджер i3
 │   │   ├── polybar/        # статус-бар + скрипты (cpu, net, volume, vpn...)
@@ -30,7 +30,8 @@ dotfiles/
 │   ├── bin/                # strata-monitor
 │   └── .local/
 │       ├── bin/            # benchmark, docker_monitor, docker_stop,
-│       │                   #   screenshot-region, set-display-1080p144.sh
+│       │                   #   screenshot-region, i3-session-start.sh
+│       │                   #   (порядок запуска сессии: дисплеи → wal → бар)
 │       └── share/obscura/  # start-obscura.sh + sync-firefox-cookies.py
 │                           #   (зависимости obscura.service и web-тулов)
 └── .gitignore
