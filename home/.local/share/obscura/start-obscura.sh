@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Start the obscura CDP daemon for the pi web_fetch/web_search tools.
 # Environment (systemd EnvironmentFile=~/.config/obscura/obscura.env):
-#   OBSCURA_FIREFOX_UA   exact Firefox ESR User-Agent (passed as --user-agent)
+#   OBSCURA_FIREFOX_UA   exact Firefox User-Agent (passed as --user-agent)
 #   OBSCURA_TIMEZONE     e.g. Europe/Samara (forwarded as OBSCURA_TIMEZONE)
 #   OBSCURA_PROXY        optional HTTP/SOCKS5 proxy; unset = direct home IP
 #   OBSCURA_CDP_PORT     default 9222

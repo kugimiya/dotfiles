@@ -65,6 +65,21 @@ avg_core_temp_c() {
 	done
 
 	if (( count == 0 )); then
+		# AMD: k10temp exposes CPU temp (Tctl/Tdie) as temp1_input
+		for hwmon in /sys/class/hwmon/hwmon*; do
+			[[ -f "$hwmon/name" ]] || continue
+			[[ "$(cat "$hwmon/name")" == "k10temp" ]] || continue
+
+			input="$hwmon/temp1_input"
+			[[ -f "$input" ]] || continue
+
+			read -r temp <"$input"
+			sum=$((sum + temp))
+			count=$((count + 1))
+		done
+	fi
+
+	if (( count == 0 )); then
 		return 1
 	fi
 

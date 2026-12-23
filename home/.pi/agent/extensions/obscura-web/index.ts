@@ -4,7 +4,7 @@
  * Both tools drive the local obscura daemon (`obscura serve`, CDP on
  * ws://127.0.0.1:9222, managed by the `obscura` systemd user service)
  * through puppeteer-core. Before every call, cookies are synced from the
- * hardcoded Firefox ESR profile (izbmdok1.default-esr) by
+ * auto-detected active Firefox profile by
  * ~/.local/share/obscura/sync-firefox-cookies.py and injected into the
  * obscura browser context over CDP (Network.setCookies); the daemon also
  * seeds the same jar from storage-dir/cookies.json at startup.

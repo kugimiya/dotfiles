@@ -44,6 +44,17 @@ default_border pixel 1
 default_floating_border pixel 1
 new_window pixel 1
 
+# Window gaps — native since i3 4.22 (the i3-gaps fork was merged upstream,
+# so no separate i3-gaps package is needed).
+#
+# How i3 composes them: the gap between two windows = inner; the distance from
+# a window to a screen edge or the docked polybar = inner + outer (they add up).
+# So `gaps inner 8` alone already gives a uniform 8 px everywhere — between
+# windows, and to the edges/bar. Add `gaps outer N` only if you want N extra px
+# along the screen edges / bar specifically (on top of the inner gap).
+gaps inner 8
+#gaps outer 8
+
 # Start XDG autostart .desktop files using dex. See also
 # https://wiki.archlinux.org/index.php/XDG_Autostart
 exec --no-startup-id dex --autostart --environment i3
@@ -187,16 +198,16 @@ mode "resize" {
         # Pressing right will grow the window’s width.
         # Pressing up will shrink the window’s height.
         # Pressing down will grow the window’s height.
-        bindsym j resize shrink width 10 px or 10 ppt
-        bindsym k resize grow height 10 px or 10 ppt
-        bindsym l resize shrink height 10 px or 10 ppt
-        bindsym semicolon resize grow width 10 px or 10 ppt
+        bindsym j resize shrink width 8 px or 8 ppt
+        bindsym k resize grow height 8 px or 8 ppt
+        bindsym l resize shrink height 8 px or 8 ppt
+        bindsym semicolon resize grow width 8 px or 8 ppt
 
         # same bindings, but for the arrow keys
-        bindsym Left resize shrink width 10 px or 10 ppt
-        bindsym Down resize grow height 10 px or 10 ppt
-        bindsym Up resize shrink height 10 px or 10 ppt
-        bindsym Right resize grow width 10 px or 10 ppt
+        bindsym Left resize shrink width 8 px or 8 ppt
+        bindsym Down resize grow height 8 px or 8 ppt
+        bindsym Up resize shrink height 8 px or 8 ppt
+        bindsym Right resize grow width 8 px or 8 ppt
 
         # back to normal: Enter or Escape or $mod+r
         bindsym Return mode "default"

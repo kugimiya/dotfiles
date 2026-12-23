@@ -2,7 +2,15 @@
 
 mode="${1:-}"
 battery="/sys/class/power_supply/BAT0"
-adapter="/sys/class/power_supply/AC"
+
+# Adapter may be named AC, AC0, ACAD, ... depending on the machine
+adapter=""
+for a in /sys/class/power_supply/AC*; do
+	if [[ -r "$a/online" ]]; then
+		adapter="$a"
+		break
+	fi
+done
 
 [[ "$mode" == "ac" || "$mode" == "bat" ]] || exit 1
 [[ -r "$battery/capacity" ]] || exit 1

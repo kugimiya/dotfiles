@@ -9,7 +9,7 @@
 | `web_search` | Ищет в **Google и DuckDuckGo параллельно** через настоящий интерфейс обоих поисковиков и возвращает перемешанные по ранжиру результаты |
 
 Ключевая особенность: запросы уходят **как из настоящего Firefox пользователя** —
-с куками вашего Firefox-профиля, с User-Agent реальной ESR-версии, с
+с куками вашего Firefox-профиля, с User-Agent реальной версии Firefox, с
 `Referer: https://www.google.com/` (как будто вы пришли из поисковой выдачи)
 и в stealth-режиме демона. Это сильно снижает вероятность bot-check'ов
 по сравнению с наивными HTTP-клиентами.
@@ -41,7 +41,9 @@ obscura serve (headless browser daemon, Rust)
   `home/.local/share/obscura/`):
   - `start-obscura.sh` — обёртка запуска демона (читает `obscura.env`)
   - `sync-firefox-cookies.py` — синхронизирует куки
-    из профиля Firefox ESR (`~/.mozilla/firefox/izbmdok1.default-esr`)
+    из активного профиля Firefox (профиль находится автопоиском: `profiles.ini`
+    в `~/.mozilla/firefox`, `~/.config/mozilla/firefox`, snap/flatpak-рутах;
+    unusual-расположение — override через `--cookies-sqlite`)
 - **`~/.config/obscura/obscura.env`** — UA Firefox, таймзона, опциональный прокси
   (читается юнитом через `EnvironmentFile`; **не коммитится**, contains UA)
 
@@ -102,10 +104,12 @@ curl -s http://127.0.0.1:9222/json/version   # должен ответить JSO
 ### Общий pipeline (оба инструмента)
 
 1. **Синхронизация куков** — запускается `sync-firefox-cookies.py --print-cookies`:
-   скрипт делает hot-snapshot `cookies.sqlite` (живая база заблокирована
-   Firefox в WAL-режиме), берёт неистёкшие куки дефолтного контейнера
-   и печатает JSON-массив. Синхронизация best-effort: при ошибке запрос
-   всё равно выполняется, но с предупреждением в выдаче.
+   скрипт находит активный профиль Firefox (profiles.ini в `~/.mozilla/firefox`,
+   `~/.config/mozilla/firefox`, snap/flatpak-рутах), делает hot-snapshot
+   `cookies.sqlite` (живая база заблокирована Firefox в WAL-режиме), берёт
+   неистёкшие куки дефолтного контейнера и печатает JSON-массив.
+   Синхронизация best-effort: при ошибке запрос всё равно выполняется,
+   но с предупреждением в выдаче.
 2. **Подключение кдемону** — `puppeteer-core.connect()` к
    `ws://127.0.0.1:9222` (или `$OBSCURA_CDP_ENDPOINT`). Если демон лежит,
    экстеншн один раз делает `systemctl --user start obscura.service`
@@ -171,7 +175,7 @@ obscura-web/
 | Симптом | Что делать |
 |---|---|
 | `Obscura CDP server ... unavailable` | `systemctl --user restart obscura.service`, логи: `journalctl --user -u obscura.service` |
-| `Firefox cookie sync failed` в выдаче | Проверить, что Firefox ESR-профиль на месте (`~/.mozilla/firefox/izbmdok1.default-esr`); без куков всё равно работает, но больше bot-check'ов |
+| `Firefox cookie sync failed` в выдаче | Скрипт ищет профиль в `~/.mozilla/firefox`, `~/.config/mozilla/firefox` и snap/flatpak-рутах через `profiles.ini`; если профиль в необычном месте — запустить скрипт с `--cookies-sqlite <путь>` или подправить `FIREFOX_ROOTS`. Без куков всё равно работает, но больше bot-check'ов |
 | Google отдаёт bot-check | Нормально частично; DDG-результаты придут. Можно поменять UA в `obscura.env` (`sync-firefox-cookies.py --print-ua`) или повесить `OBSCURA_PROXY` |
 | DuckDuckGo пустая выдача | Экстеншн ретраит сам; при частых проблемах — прокси в `obscura.env` |
 | Изменилась вёрстка поисковика | Селекторы в `index.ts` (`findSearchBox`, `pollEngineResults`, `extract*Results`) — править под новый DOM |

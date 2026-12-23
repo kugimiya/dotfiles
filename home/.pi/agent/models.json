@@ -9,8 +9,8 @@
         {
           "id": "qwen4-35b-a3b-balanced",
           "name": "Qwen4 35B A3B Balanced",
-          "contextWindow": 140000,
-          "maxTokens": 135000,
+          "contextWindow": 131072,
+          "maxTokens": 131072,
           "input": ["text"],
           "reasoning": true,
           "cost": {
@@ -19,6 +19,28 @@
             "cacheRead": 0,
             "cacheWrite": 0,
             "imageOutput": 0.4
+          }
+        }
+      ]
+    },
+    "strata-balthazar": {
+      "baseUrl": "http://127.0.0.1:8080/v1",
+      "api": "openai-completions",
+      "apiKey": "sk-local",
+      "models": [
+        {
+          "id": "qwen4-35b-a3b-balanced",
+          "name": "Qwen4 35B A3B Balanced",
+          "contextWindow": 131072,
+          "maxTokens": 131072,
+          "input": ["text"],
+          "reasoning": true,
+          "cost": {
+            "input": 0.02,
+            "output": 0.15,
+            "cacheRead": 0,
+            "cacheWrite": 0,
+            "imageOutput": 0.15
           }
         }
       ]

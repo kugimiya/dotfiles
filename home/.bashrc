@@ -120,3 +120,10 @@ export PROMPT_COMMAND="history -a; history -c; history -r; $PROMPT_COMMAND"
 if [ -n "$PS1" ] && [ -f "$HOME/.cache/wal/sequences" ]; then
     (cat "$HOME/.cache/wal/sequences" &)
 fi
+
+export PATH="/home/kugichka/.pi/agent/bin:$PATH"
+
+. "$HOME/.cargo/env"
+
+# opencode
+export PATH=/home/kugichka/.opencode/bin:$PATH
