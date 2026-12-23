@@ -5,9 +5,12 @@
  * (fullscreen) and collapses the matching chat rows to a single line.
  */
 
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { join } from "node:path";
 import {
 	BashExecutionComponent,
 	createLocalBashOperations,
+	getAgentDir,
 	ToolExecutionComponent,
 	type ExtensionAPI,
 	type Theme,
@@ -16,6 +19,7 @@ import {
 	HStack,
 	isViewportTUI,
 	ScrollView,
+	sliceByColumn,
 	truncateToWidth,
 	visibleWidth,
 	VStack,
@@ -23,6 +27,8 @@ import {
 	type Component,
 	type OverlayHandle,
 	type TUI,
+	type TuiMouseEvent,
+	type TuiMouseEventResult,
 } from "@earendil-works/pi-tui";
 
 const WIDGET_KEY = "bash-log";
@@ -30,7 +36,10 @@ const LAYOUT_KEY = Symbol.for("pi.bash-log.layout");
 const PATCH_KEY = Symbol.for("pi.bash-log.patches");
 const MIN_TERM_WIDTH = 96;
 const MIN_PANEL_WIDTH = 28;
-const MAX_PANEL_WIDTH = 56;
+const DEFAULT_MAX_PANEL_WIDTH = 56;
+const MIN_CHAT_WIDTH = 40;
+const RESIZE_STEP = 4;
+const RESIZE_HANDLE_COLUMNS = 2;
 const MAX_ENTRIES = 120;
 const MAX_OUTPUT_CHARS = 80_000;
 
@@ -78,7 +87,25 @@ let overlayHandle: OverlayHandle | undefined;
 let userSeq = 0;
 let panelCacheWidth = -1;
 let panelCacheVersion = -1;
-let panelCacheLines: string[] = [];
+let stickyCacheLines: string[] = [];
+let bodyCacheLines: string[] = [];
+let bodyHits: Array<string | null> = [];
+const expandedIds = new Set<string>();
+let preferredPanelWidth: number | undefined;
+let resizing = false;
+let resizeGrabOffset = 0;
+let panelComponent: Component | undefined;
+let logScroll: ScrollView | undefined;
+let panelEntry:
+	| {
+			component: Component;
+			basis: number;
+			grow: number;
+			shrink: number;
+			minSize: number;
+			visible: (viewport: { width: number }) => boolean;
+	  }
+	| undefined;
 
 function bump(): void {
 	version++;
@@ -146,12 +173,15 @@ function upsertEntry(entry: BashLogEntry): BashLogEntry {
 function startEntry(
 	partial: Omit<BashLogEntry, "output" | "status" | "startedAt"> & { startedAt?: number },
 ): BashLogEntry {
-	return upsertEntry({
+	const entry = upsertEntry({
 		output: "",
 		status: "running",
 		startedAt: partial.startedAt ?? Date.now(),
 		...partial,
 	});
+	setLogFollow(true);
+	logScroll?.scrollToEnd();
+	return entry;
 }
 
 function setOutput(id: string, output: string): void {
@@ -183,12 +213,14 @@ function finishEntry(
 		entry.exitCode = opts.exitCode ?? parseExitCode(entry.output, Boolean(opts.isError));
 		entry.status = opts.isError || (entry.exitCode !== undefined && entry.exitCode !== 0) ? "error" : "ok";
 	}
+	expandedIds.delete(entry.id);
 	bump();
 }
 
 function clearEntries(): void {
 	entries.length = 0;
 	entriesById.clear();
+	expandedIds.clear();
 	bump();
 }
 
@@ -251,8 +283,125 @@ function rebuildFromSession(sessionManager: { getBranch(): Array<{ type: string;
 	bump();
 }
 
-function panelWidthFor(termWidth: number): number {
-	return Math.max(MIN_PANEL_WIDTH, Math.min(MAX_PANEL_WIDTH, Math.round(termWidth * 0.34)));
+function defaultPanelWidth(termWidth: number): number {
+	return Math.max(MIN_PANEL_WIDTH, Math.min(DEFAULT_MAX_PANEL_WIDTH, Math.round(termWidth * 0.34)));
+}
+
+function maxPanelWidth(termWidth: number): number {
+	return Math.max(MIN_PANEL_WIDTH, termWidth - MIN_CHAT_WIDTH);
+}
+
+function displayedPanelWidth(termWidth: number): number {
+	const preferred = preferredPanelWidth ?? defaultPanelWidth(termWidth);
+	return Math.max(MIN_PANEL_WIDTH, Math.min(maxPanelWidth(termWidth), preferred));
+}
+
+function widthStorePath(): string {
+	return join(getAgentDir(), "bash-log.json");
+}
+
+function loadPreferredWidth(): void {
+	try {
+		const parsed = JSON.parse(readFileSync(widthStorePath(), "utf8")) as { width?: unknown };
+		if (typeof parsed.width === "number" && Number.isFinite(parsed.width)) {
+			preferredPanelWidth = Math.max(MIN_PANEL_WIDTH, Math.round(parsed.width));
+		}
+	} catch {
+		/* no saved width yet */
+	}
+}
+
+function savePreferredWidth(): void {
+	if (preferredPanelWidth === undefined) return;
+	try {
+		mkdirSync(getAgentDir(), { recursive: true });
+		writeFileSync(widthStorePath(), `${JSON.stringify({ width: preferredPanelWidth })}\n`);
+	} catch {
+		/* preference is optional */
+	}
+}
+
+function syncPanelBasis(): boolean {
+	const tui = layout.tui;
+	if (!panelEntry || !tui) return false;
+	const next = displayedPanelWidth(tui.terminal.columns || 120);
+	if (panelEntry.basis === next) return false;
+	panelEntry.basis = next;
+	panelCacheVersion = -1;
+	return true;
+}
+
+function setPreferredPanelWidth(width: number, opts?: { persist?: boolean }): void {
+	preferredPanelWidth = Math.max(MIN_PANEL_WIDTH, Math.round(width));
+	syncPanelBasis();
+	if (overlayHandle) showRegularOverlay();
+	layout.tui?.requestRender(true);
+	if (opts?.persist !== false) savePreferredWidth();
+}
+
+function nudgePanelWidth(delta: number): void {
+	const tui = layout.tui;
+	const termWidth = tui?.terminal.columns || 120;
+	setPreferredPanelWidth(displayedPanelWidth(termWidth) + delta);
+}
+
+function resetPanelWidth(): void {
+	preferredPanelWidth = undefined;
+	try {
+		writeFileSync(widthStorePath(), `${JSON.stringify({})}\n`);
+	} catch {
+		/* ignore */
+	}
+	syncPanelBasis();
+	if (overlayHandle) showRegularOverlay();
+	layout.tui?.requestRender(true);
+}
+
+function clampLine(line: string, width: number, ellipsis = ""): string {
+	const flat = line.replace(/[\r\n]+/g, " ");
+	return visibleWidth(flat) <= width ? flat : truncateToWidth(flat, width, ellipsis);
+}
+
+function oneLine(text: string): string {
+	return text.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * wrapTextWithAnsi trims a whitespace-only prefix when the next token wraps,
+ * which turns `  long-branch-name` into an empty line plus an unindented tail.
+ * Panel output is plain text, so wrap it here and keep the leading spaces.
+ */
+function wrapPlain(text: string, width: number): string[] {
+	const safeWidth = Math.max(1, Math.floor(width));
+	if (!text) return [""];
+	if (visibleWidth(text) <= safeWidth) return [text];
+
+	const lines: string[] = [];
+	let rest = text;
+	while (rest && visibleWidth(rest) > safeWidth) {
+		let chunk = sliceByColumn(rest, 0, safeWidth, true);
+		if (!chunk) chunk = sliceByColumn(rest, 0, 1, true) || rest.slice(0, 1);
+		const leading = chunk.match(/^ */)?.[0].length ?? 0;
+		const breakAt = chunk.lastIndexOf(" ");
+		let consumed = chunk.length;
+		if (breakAt > leading) {
+			chunk = chunk.slice(0, breakAt);
+			consumed = breakAt + 1;
+		}
+		if (!chunk) {
+			chunk = sliceByColumn(rest, 0, 1, true) || rest.slice(0, 1);
+			consumed = chunk.length;
+		}
+		lines.push(chunk);
+		rest = rest.slice(consumed);
+	}
+	if (rest || lines.length === 0) lines.push(rest);
+	return lines;
+}
+
+function wrapAnsi(text: string, width: number): string[] {
+	const wrapped = wrapTextWithAnsi(text, width).filter((line) => visibleWidth(line) > 0);
+	return (wrapped.length ? wrapped : [""]).map((line) => clampLine(line, width));
 }
 
 function statusGlyph(entry: BashLogEntry, theme: Theme): string {
@@ -269,46 +418,138 @@ function sourceLabel(entry: BashLogEntry, theme: Theme): string {
 	return theme.fg("muted", entry.nested ? "↳" : "$");
 }
 
-function renderPanelLines(width: number, theme: Theme): string[] {
-	if (panelCacheVersion === version && panelCacheWidth === width) return panelCacheLines;
+function commandDuration(entry: BashLogEntry): string {
+	return formatDuration(entry.durationMs ?? (entry.status === "running" ? Date.now() - entry.startedAt : undefined));
+}
 
-	const inner = Math.max(8, width - 2);
+function commandMeta(entry: BashLogEntry, theme: Theme): string {
+	const exit =
+		entry.status === "error" && entry.exitCode !== undefined
+			? theme.fg("error", ` exit ${entry.exitCode}`)
+			: entry.status === "cancelled"
+				? theme.fg("warning", " cancelled")
+				: "";
+	const duration = commandDuration(entry);
+	return `${exit}${duration ? theme.fg("dim", ` ${duration}`) : ""}`;
+}
+
+function commandBar(theme: Theme, text: string, width: number): string {
+	const clipped = truncateToWidth(text, Math.max(1, width), "…");
+	const pad = Math.max(0, width - visibleWidth(clipped));
+	return theme.bg("userMessageBg", `${clipped}${" ".repeat(pad)}`);
+}
+
+function commandHead(entry: BashLogEntry, theme: Theme, marker: string): string {
+	const command = theme.fg("userMessageText", oneLine(entry.command) || "…");
+	return `${marker}${statusGlyph(entry, theme)} ${sourceLabel(entry, theme)} ${command}${commandMeta(entry, theme)}`;
+}
+
+function renderOutputLines(entry: BashLogEntry, width: number, theme: Theme): string[] {
+	const inner = Math.max(1, width - 2);
+	const output = entry.output.trimEnd();
+	if (!output) {
+		return entry.status === "running" ? [] : [clampLine(theme.fg("dim", "  (no output)"), width)];
+	}
 	const lines: string[] = [];
-	if (entries.length === 0) {
-		lines.push(theme.fg("muted", "No bash commands yet"));
+	for (const raw of output.split("\n")) {
+		const source = raw.length ? raw : " ";
+		for (const chunk of wrapPlain(source, inner)) {
+			const styled = theme.fg(entry.status === "error" ? "error" : "toolOutput", chunk);
+			lines.push(clampLine(`  ${styled}`, width));
+		}
+	}
+	return lines;
+}
+
+function ensurePanelCache(width: number, theme: Theme): void {
+	if (panelCacheVersion === version && panelCacheWidth === width) return;
+
+	const sticky: string[] = [];
+	const body: string[] = [];
+	const hits: Array<string | null> = [];
+	const current = entries.at(-1);
+	const previous = current ? entries.slice(0, -1) : [];
+
+	if (current) {
+		for (const line of wrapAnsi(commandHead(current, theme, ""), width)) {
+			sticky.push(commandBar(theme, line, width));
+		}
+		sticky.push(theme.fg("borderMuted", "─".repeat(Math.max(0, width))));
 	}
 
-	for (const entry of entries) {
-		const duration = formatDuration(entry.durationMs ?? (entry.status === "running" ? Date.now() - entry.startedAt : undefined));
-		const exit =
-			entry.status === "error" && entry.exitCode !== undefined
-				? theme.fg("error", ` exit ${entry.exitCode}`)
-				: entry.status === "cancelled"
-					? theme.fg("warning", " cancelled")
-					: "";
-		const head = `${statusGlyph(entry, theme)} ${sourceLabel(entry, theme)} ${theme.fg("toolTitle", entry.command || "…")}`;
-		const tail = duration ? theme.fg("dim", ` ${duration}`) : "";
-		for (const line of wrapTextWithAnsi(`${head}${exit}${tail}`, inner)) {
-			lines.push(line);
-		}
-		const output = entry.output.trimEnd();
-		if (output) {
-			for (const raw of output.split("\n")) {
-				const styled = theme.fg(entry.status === "error" ? "error" : "toolOutput", raw.length ? raw : " ");
-				for (const line of wrapTextWithAnsi(styled, inner)) {
-					lines.push(`  ${line}`);
-				}
+	if (entries.length === 0) {
+		body.push(clampLine(theme.fg("muted", "No bash commands yet"), width));
+		hits.push(null);
+	}
+
+	for (const entry of previous) {
+		const expanded = expandedIds.has(entry.id);
+		const marker = theme.fg("dim", expanded ? "▾ " : "▸ ");
+		if (expanded) {
+			for (const line of wrapAnsi(commandHead(entry, theme, marker), width)) {
+				body.push(commandBar(theme, line, width));
+				hits.push(entry.id);
 			}
-		} else if (entry.status !== "running") {
-			lines.push(theme.fg("dim", "  (no output)"));
+			for (const line of renderOutputLines(entry, width, theme)) {
+				body.push(line);
+				hits.push(entry.id);
+			}
+		} else {
+			const meta = commandMeta(entry, theme);
+			const prefix = `${marker}${statusGlyph(entry, theme)} ${sourceLabel(entry, theme)} `;
+			const budget = Math.max(1, width - visibleWidth(prefix) - visibleWidth(meta));
+			const command = theme.fg("userMessageText", truncateToWidth(oneLine(entry.command) || "…", budget, "…"));
+			body.push(commandBar(theme, `${prefix}${command}${meta}`, width));
+			hits.push(entry.id);
 		}
-		lines.push("");
+		body.push("");
+		hits.push(null);
+	}
+
+	if (current) {
+		for (const line of renderOutputLines(current, width, theme)) {
+			body.push(line);
+			hits.push(null);
+		}
 	}
 
 	panelCacheWidth = width;
 	panelCacheVersion = version;
-	panelCacheLines = lines;
-	return lines;
+	stickyCacheLines = sticky;
+	bodyCacheLines = body;
+	bodyHits = hits;
+}
+
+function setLogFollow(follow: boolean): void {
+	if (!logScroll) return;
+	(logScroll as ScrollView & { followEnd: boolean }).followEnd = follow;
+}
+
+function toggleExpanded(id: string): void {
+	const expanding = !expandedIds.has(id);
+	if (expanding) expandedIds.add(id);
+	else expandedIds.delete(id);
+	bump();
+	const theme = themeRef;
+	if (!expanding || !theme || panelCacheWidth <= 0 || !logScroll) return;
+	ensurePanelCache(panelCacheWidth, theme);
+	const row = bodyHits.findIndex((hit) => hit === id);
+	if (row < 0) return;
+	setLogFollow(false);
+	logScroll.scrollTo(row);
+}
+
+class RunningSticky implements Component {
+	invalidate(): void {
+		panelCacheVersion = -1;
+	}
+
+	render(width: number): string[] {
+		const theme = themeRef;
+		if (!theme) return [];
+		ensurePanelCache(width, theme);
+		return stickyCacheLines;
+	}
 }
 
 class LogBody implements Component {
@@ -319,7 +560,16 @@ class LogBody implements Component {
 	render(width: number): string[] {
 		const theme = themeRef;
 		if (!theme) return ["bash log"];
-		return renderPanelLines(width, theme);
+		ensurePanelCache(width, theme);
+		return bodyCacheLines;
+	}
+
+	handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+		if (event.type !== "click" || event.button !== "left") return undefined;
+		const id = bodyHits[event.y];
+		if (!id || id === entries.at(-1)?.id) return undefined;
+		toggleExpanded(id);
+		return { handled: true, render: true };
 	}
 }
 
@@ -349,20 +599,85 @@ class MeasurementSafeVStack extends VStack {
 	}
 }
 
+class PanelSplitter implements Component {
+	invalidate(): void {}
+
+	render(_width: number): string[] {
+		const theme = themeRef;
+		const rows = Math.max(1, layout.tui?.terminal.rows ?? 1);
+		const glyph = resizing ? "┃" : "│";
+		const painted = theme ? theme.fg(resizing ? "accent" : "borderMuted", glyph) : glyph;
+		return Array.from({ length: rows }, () => painted);
+	}
+}
+
+class BashLogPanel extends HStack {
+	constructor() {
+		super([
+			{ component: new PanelSplitter(), basis: 1, grow: 0, shrink: 0, minSize: 1 },
+			{
+				component: new VStack([
+					{ component: new PanelHeader(), basis: 2, grow: 0, shrink: 0 },
+					{ component: new RunningSticky(), basis: "auto", grow: 0, shrink: 0 },
+					{
+						component: (logScroll = new ScrollView(new LogBody(), {
+							follow: "end",
+							scrollbar: "auto",
+						})),
+						basis: 0,
+						grow: 1,
+						shrink: 1,
+						minSize: 3,
+					},
+				]),
+				basis: 0,
+				grow: 1,
+				shrink: 1,
+				minSize: 1,
+			},
+		]);
+	}
+
+	override handleMouse(event: TuiMouseEvent): TuiMouseEventResult | undefined {
+		if (event.type === "wheel") return undefined;
+		const tui = layout.tui;
+		if (!tui || !visible) return undefined;
+
+		if (event.type === "press" && event.button === "left" && event.x < RESIZE_HANDLE_COLUMNS) {
+			resizing = true;
+			resizeGrabOffset = event.x;
+			tui.requestRender();
+			return { handled: true, capture: true, render: true };
+		}
+
+		if (event.type === "click" && event.clickCount === 2 && event.x < RESIZE_HANDLE_COLUMNS) {
+			resetPanelWidth();
+			return { handled: true, render: true };
+		}
+
+		if (!resizing) return undefined;
+
+		if (event.type === "drag" || event.type === "move") {
+			const termWidth = tui.terminal.columns || 120;
+			const next = termWidth - (event.screenX - resizeGrabOffset);
+			setPreferredPanelWidth(next, { persist: false });
+			return { handled: true, capture: true, render: true };
+		}
+
+		if (event.type === "release") {
+			resizing = false;
+			savePreferredWidth();
+			tui.requestRender();
+			return { handled: true, render: true };
+		}
+
+		return { handled: true, capture: true };
+	}
+}
+
 function createPanel(): Component {
-	return new VStack([
-		{ component: new PanelHeader(), basis: 2, grow: 0, shrink: 0 },
-		{
-			component: new ScrollView(new LogBody(), {
-				follow: "end",
-				scrollbar: "auto",
-			}),
-			basis: 0,
-			grow: 1,
-			shrink: 1,
-			minSize: 3,
-		},
-	]);
+	panelComponent ??= new BashLogPanel();
+	return panelComponent;
 }
 
 function restoreBaseLayout(): void {
@@ -393,7 +708,7 @@ function showRegularOverlay(): void {
 	hideOverlay();
 	overlayHandle = tui.showOverlay(createPanel(), {
 		anchor: "top-right",
-		width: "36%",
+		width: displayedPanelWidth(tui.terminal.columns || 120),
 		maxHeight: "100%",
 		nonCapturing: true,
 		visible: (termWidth) => termWidth >= MIN_TERM_WIDTH,
@@ -421,24 +736,28 @@ function applyLayout(): void {
 	if (!layout.baseRoot) return;
 
 	const termWidth = tui.terminal.columns || 120;
-	const panelWidth = panelWidthFor(termWidth);
+	const panelWidth = displayedPanelWidth(termWidth);
+	const panel = createPanel();
 	const composed = new HStack([
 		{
 			component: new MeasurementSafeVStack([{ component: layout.baseRoot, basis: 0, grow: 1, shrink: 1, minSize: 1 }]),
 			basis: 0,
 			grow: 1,
 			shrink: 1,
-			minSize: 40,
+			minSize: MIN_CHAT_WIDTH,
 		},
 		{
-			component: createPanel(),
+			component: panel,
 			basis: panelWidth,
 			grow: 0,
-			shrink: 0,
+			shrink: 1,
 			minSize: MIN_PANEL_WIDTH,
 			visible: (viewport) => viewport.width >= MIN_TERM_WIDTH,
 		},
 	]);
+	// HStack copies entry options, so resize must mutate the stack's own entry.
+	const liveEntries = (composed as HStack & { entries: Array<{ component: Component; basis?: number }> }).entries;
+	panelEntry = liveEntries.find((entry) => entry.component === panel) as typeof panelEntry;
 
 	try {
 		tui.setLayoutRoot(composed);
@@ -501,8 +820,8 @@ function compactBashLine(
 	const prompt = opts.user ? (opts.excludeFromContext ? "!!" : "!") : "$";
 	const duration = opts.durationMs !== undefined ? theme.fg("dim", ` ${formatDuration(opts.durationMs)}`) : "";
 	const exit = opts.error && opts.exitCode !== undefined ? theme.fg("error", ` exit ${opts.exitCode}`) : "";
-	const line = `${glyph} ${theme.fg(opts.user ? "bashMode" : "muted", prompt)} ${theme.fg("toolTitle", command || "…")}${exit}${duration}`;
-	return truncateToWidth(line, Math.max(1, width), "…");
+	const line = `${glyph} ${theme.fg(opts.user ? "bashMode" : "muted", prompt)} ${theme.fg("toolTitle", oneLine(command) || "…")}${exit}${duration}`;
+	return clampLine(line, Math.max(1, width), "…");
 }
 
 function installPatches(): void {
@@ -599,6 +918,7 @@ export default function (pi: ExtensionAPI) {
 
 	pi.on("session_start", (_event, ctx) => {
 		installPatches();
+		loadPreferredWidth();
 		rebuildFromSession(ctx.sessionManager);
 		if (ctx.mode !== "tui" || !ctx.hasUI) return;
 		ctx.ui.setWidget(WIDGET_KEY, (tui, theme) => {
@@ -608,6 +928,7 @@ export default function (pi: ExtensionAPI) {
 				render() {
 					themeRef = ctx.ui.theme;
 					selfHealLayout();
+					if (syncPanelBasis()) layout.tui?.requestRender();
 					return [];
 				},
 			};
@@ -625,6 +946,10 @@ export default function (pi: ExtensionAPI) {
 		restorePatches();
 		layout.tui = null;
 		layout.composedRoot = null;
+		panelComponent = undefined;
+		panelEntry = undefined;
+		logScroll = undefined;
+		resizing = false;
 	});
 
 	pi.on("tool_execution_start", (event) => {
@@ -715,9 +1040,25 @@ export default function (pi: ExtensionAPI) {
 	};
 
 	pi.registerCommand("bash-log", {
-		description: "Toggle the persistent bash log panel",
-		handler: async (_args, ctx) => {
-			toggle(ctx);
+		description: "Toggle the bash log panel, or set its width: /bash-log 48",
+		handler: async (args, ctx) => {
+			const arg = args.trim();
+			if (!arg) {
+				toggle(ctx);
+				return;
+			}
+			if (arg === "reset") {
+				resetPanelWidth();
+				ctx.ui.notify("Bash log width reset", "info");
+				return;
+			}
+			const width = Number(arg);
+			if (!Number.isFinite(width)) {
+				ctx.ui.notify("Usage: /bash-log [width|reset]", "warning");
+				return;
+			}
+			setPreferredPanelWidth(width);
+			ctx.ui.notify(`Bash log width ${displayedPanelWidth(layout.tui?.terminal.columns || 120)}`, "info");
 		},
 	});
 
@@ -725,6 +1066,20 @@ export default function (pi: ExtensionAPI) {
 		description: "Toggle bash log panel",
 		handler: async (ctx) => {
 			toggle(ctx);
+		},
+	});
+
+	pi.registerShortcut("ctrl+shift+left", {
+		description: "Widen bash log panel",
+		handler: async () => {
+			nudgePanelWidth(RESIZE_STEP);
+		},
+	});
+
+	pi.registerShortcut("ctrl+shift+right", {
+		description: "Narrow bash log panel",
+		handler: async () => {
+			nudgePanelWidth(-RESIZE_STEP);
 		},
 	});
 }
