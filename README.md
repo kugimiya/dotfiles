@@ -25,8 +25,10 @@ dotfiles/
 │   │   ├── opencode/       # конфиг opencode (+ свой экстеншн strip-browser)
 │   │   ├── systemd/user/   # user-юниты: obscura, docker, audio-fix
 │   │   └── wal/
-│   ├── .pi/agent/          # pi harness: settings, models, extension obscura-web
-│   │   └── extensions/obscura-web/   # web_fetch/web_search (README внутри)
+│   ├── .pi/agent/          # pi harness: settings, models, extensions
+│   │   └── extensions/
+│   │       ├── obscura-web/          # web_fetch/web_search (README внутри)
+│   │       └── bash-log/             # боковой лог bash-команд агента и !
 │   ├── bin/                # strata-monitor
 │   └── .local/
 │       ├── bin/            # benchmark, docker_monitor, docker_stop,
